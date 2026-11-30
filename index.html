@@ -116,6 +116,9 @@ details.settings[open]>summary::after{content:"\2212"}
     </div>
     <div class="row">
       <button id="camBtn" class="btn" type="button">Scan with camera</button>
+      <button id="photoBtn" class="btn" type="button">Take a photo</button>
+      <input id="photo" type="file" accept="image/*" capture="environment" hidden>
+      <div id="fileReader" hidden></div>
       <span class="hint">A handheld scanner also works: keep the box above selected.</span>
     </div>
     <div id="readerBox" hidden>
@@ -131,6 +134,23 @@ details.settings[open]>summary::after{content:"\2212"}
     <div class="qhead"><h2>Checked this session</h2></div>
     <div id="list" class="list"></div>
   </section>
+
+  <details class="settings" id="reportBox">
+    <summary>Report</summary>
+    <div class="settingsbody">
+      <p class="hint">A snapshot of verification progress, taken from the sheet as it is right now.</p>
+      <div class="row">
+        <button id="repGen" class="btn primary" type="button">Generate report</button>
+        <button id="repAi" class="btn" type="button" hidden>Add AI summary</button>
+      </div>
+      <div id="repOut"></div>
+      <div class="row" id="repActions" hidden>
+        <button id="repSave" class="btn" type="button">Save to a sheet tab</button>
+        <button id="repCopy" class="btn" type="button">Copy as text</button>
+      </div>
+      <p id="repMsg" class="notice"></p>
+    </div>
+  </details>
 
   <details class="settings" id="settings">
     <summary>Connection and name</summary>
@@ -380,13 +400,32 @@ async function startCamera(){
       formatsToSupport:[F.CODE_128, F.CODE_39, F.CODE_93, F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.ITF, F.CODABAR, F.QR_CODE, F.DATA_MATRIX],
       experimentalFeatures:{useBarCodeDetectorIfSupported:true}
     });
-    await scanner.start({facingMode:'environment'}, {fps:10, qrbox:function(w, h){ var s = Math.min(w, 380); return {width:s, height:Math.round(Math.min(h, s) * 0.55)}; }},
-      function(text){
-        if (navigator.vibrate) { try { navigator.vibrate(60); } catch(e){} }
-        stopCamera().then(function(){ lookup(text); });
-      }, function(){});
+    var onDecode = function(text){
+      if (navigator.vibrate) { try { navigator.vibrate(60); } catch(e){} }
+      stopCamera().then(function(){ lookup(text); });
+    };
+    // Wide, short scan box suits 1D barcodes; it takes most of the video width so the code can be read at a comfortable distance.
+    var box = function(w, h){
+      var bw = Math.floor(w * 0.92);
+      return {width:bw, height:Math.floor(Math.min(h * 0.75, bw * 0.6))};
+    };
+    try {
+      // Ask for a sharper picture and continuous autofocus where the phone supports it.
+      await scanner.start({facingMode:'environment'}, {
+        fps:15, qrbox:box,
+        videoConstraints:{facingMode:'environment', width:{ideal:1920}, height:{ideal:1080}, advanced:[{focusMode:'continuous'}]}
+      }, onDecode, function(){});
+    } catch(first){
+      try { scanner.clear(); } catch(x){}
+      scanner = new Html5Qrcode('reader', {
+        verbose:false,
+        formatsToSupport:[F.CODE_128, F.CODE_39, F.CODE_93, F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.ITF, F.CODABAR, F.QR_CODE, F.DATA_MATRIX],
+        experimentalFeatures:{useBarCodeDetectorIfSupported:true}
+      });
+      await scanner.start({facingMode:'environment'}, {fps:15, qrbox:box}, onDecode, function(){});
+    }
     scanning = true;
-    say('Point the camera at the barcode.');
+    say('Hold the barcode flat, about 15 to 25 cm away, filling the box. Good light, no glare. If it will not read, use Take a photo instead.');
   } catch(e){
     scanning = false;
     $('#readerBox').hidden = true;
@@ -401,7 +440,108 @@ async function stopCamera(){
   scanning = false; scanner = null;
 }
 $('#camBtn').addEventListener('click', startCamera);
+
+// Photo fallback: the phone's own camera app focuses far better than a live video feed.
+$('#photoBtn').addEventListener('click', function(){ $('#photo').click(); });
+$('#photo').addEventListener('change', async function(ev){
+  var f = ev.target.files && ev.target.files[0];
+  ev.target.value = '';
+  if (!f) return;
+  if (typeof Html5Qrcode === 'undefined'){ say('The scanner library did not load. Check your connection and reload.', 'bad'); return; }
+  await stopCamera();
+  say('Reading the photo...');
+  try {
+    var F = Html5QrcodeSupportedFormats;
+    var reader = new Html5Qrcode('fileReader', {
+      verbose:false,
+      formatsToSupport:[F.CODE_128, F.CODE_39, F.CODE_93, F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.ITF, F.CODABAR, F.QR_CODE, F.DATA_MATRIX],
+      experimentalFeatures:{useBarCodeDetectorIfSupported:true}
+    });
+    var text = await reader.scanFile(f, false);
+    try { reader.clear(); } catch(x){}
+    if (text) lookup(text); else throw new Error('none');
+  } catch(e){
+    say('Could not read a barcode from that photo. Move closer so the barcode fills the frame, keep it flat and well lit, then try again, or type the tag.', 'warn');
+  }
+});
 $('#camStop').addEventListener('click', function(){ stopCamera(); say(''); focusInput(); });
+
+/* ---------- report ---------- */
+var lastReport = null;
+function repMsg(t, k){ var m = $('#repMsg'); m.className = 'notice ' + (k || 'info'); m.textContent = t || ''; }
+function reportText(r){
+  var L = [];
+  L.push('Asset verification report (' + r.generatedAt + ')');
+  L.push('Verified: ' + r.verified + ' of ' + r.total + ' (' + r.percent + '%). Still to verify: ' + r.pending + '. Corrected: ' + r.corrected + '. Added in the field: ' + r.added + '.');
+  if (r.aiSummary){ L.push(''); L.push('Summary'); L.push(r.aiSummary); }
+  r.byGroup.forEach(function(g){
+    L.push(''); L.push('By ' + g.header + ':');
+    g.rows.forEach(function(x){ L.push('- ' + x.value + ': ' + x.verified + '/' + x.total + ' verified, ' + x.pending + ' to go, ' + x.corrected + ' corrected'); });
+    if (g.more) L.push('- and ' + g.more + ' more');
+  });
+  if (r.byPerson.length){ L.push(''); L.push('Checked by: ' + r.byPerson.map(function(x){ return x.name + ' (' + x.count + ')'; }).join(', ')); }
+  if (r.corrections.length){
+    L.push(''); L.push('Corrections (' + r.correctionsTotal + '):');
+    r.corrections.forEach(function(c){ L.push('- ' + c.tag + ': ' + c.text.replace(/\n/g, ' | ')); });
+    if (r.correctionsTotal > r.corrections.length) L.push('- and ' + (r.correctionsTotal - r.corrections.length) + ' more');
+  }
+  if (r.unverified.length){
+    L.push(''); L.push('Still to verify (' + r.unverifiedTotal + '): ' + r.unverified.map(function(u){ return u.tag; }).join(', ') + (r.unverifiedTotal > r.unverified.length ? ' and ' + (r.unverifiedTotal - r.unverified.length) + ' more' : ''));
+  }
+  return L.join('\n');
+}
+function renderReport(r){
+  var out = $('#repOut'); out.textContent = '';
+  out.append(el('div', {class:'fields'},
+    el('div', {class:'frow'}, el('div', {class:'flabel', text:'Verified'}), el('div', {class:'fval', text:r.verified + ' of ' + r.total + ' (' + r.percent + '%)'})),
+    el('div', {class:'frow'}, el('div', {class:'flabel', text:'To verify'}), el('div', {class:'fval', text:String(r.pending)})),
+    el('div', {class:'frow'}, el('div', {class:'flabel', text:'Corrected'}), el('div', {class:'fval', text:String(r.corrected)})),
+    el('div', {class:'frow'}, el('div', {class:'flabel', text:'Added'}), el('div', {class:'fval', text:String(r.added)}))));
+  if (r.aiSummary) out.append(el('div', {style:'margin-top:12px'}, el('h3', {text:'Summary', style:'font-size:.95rem'}), el('p', {class:'meta', text:r.aiSummary})));
+  if (r.aiError) out.append(el('p', {class:'notice warn', text:r.aiError}));
+  r.byGroup.forEach(function(g){
+    var box = el('div', {class:'fields', style:'margin-top:12px'});
+    g.rows.forEach(function(x){
+      box.append(el('div', {class:'frow'}, el('div', {class:'flabel', text:x.value}),
+        el('div', {class:'fval', text:x.verified + '/' + x.total + ' verified' + (x.pending ? ', ' + x.pending + ' to go' : '') + (x.corrected ? ', ' + x.corrected + ' corrected' : '')})));
+    });
+    out.append(el('h3', {text:'By ' + g.header, style:'font-size:.95rem;margin-top:14px'}), box,
+      g.more ? el('p', {class:'hint', text:'and ' + g.more + ' more'}) : null);
+  });
+  if (r.byPerson.length) out.append(el('p', {class:'meta', style:'margin-top:12px', text:'Checked by: ' + r.byPerson.map(function(x){ return x.name + ' (' + x.count + ')'; }).join(', ')}));
+  if (r.corrections.length) out.append(el('h3', {text:'Corrections (' + r.correctionsTotal + ')', style:'font-size:.95rem;margin-top:14px'}),
+    el('p', {class:'meta', text:r.corrections.slice(0, 20).map(function(c){ return c.tag + ': ' + c.text.replace(/\n/g, ' | '); }).join('\n')}),
+    r.corrections.length > 20 ? el('p', {class:'hint', text:'The first 20 are shown here. Copy as text or save to a tab for the rest.'}) : null);
+  if (r.unverified.length) out.append(el('h3', {text:'Still to verify (' + r.unverifiedTotal + ')', style:'font-size:.95rem;margin-top:14px'}),
+    el('p', {class:'meta', style:'font-family:var(--f-mono)', text:r.unverified.slice(0, 40).map(function(u){ return u.tag; }).join(', ') + (r.unverifiedTotal > 40 ? ' and ' + (r.unverifiedTotal - 40) + ' more' : '')}));
+  $('#repActions').hidden = false;
+  $('#repAi').hidden = !r.aiAvailable;
+}
+async function genReport(opts, btn){
+  if (!cfg.url || !cfg.token){ repMsg('Connect your sheet first in Connection and name.', 'warn'); return; }
+  if (btn) btn.disabled = true;
+  repMsg(opts && opts.ai ? 'Writing the summary...' : opts && opts.save ? 'Saving...' : 'Building the report...');
+  try {
+    var r = await api('report', opts || {});
+    lastReport = r;
+    renderReport(r);
+    repMsg(r.savedTo ? 'Saved to the "' + r.savedTo + '" tab in your sheet.' : '', 'ok');
+  } catch(e){ repMsg(netError(e), 'bad'); }
+  finally { if (btn) btn.disabled = false; }
+}
+$('#repGen').addEventListener('click', function(){ genReport({}, this); });
+$('#repAi').addEventListener('click', function(){ genReport({ai:true}, this); });
+$('#repSave').addEventListener('click', function(){ genReport({save:true, ai:!!(lastReport && lastReport.aiSummary)}, this); });
+$('#repCopy').addEventListener('click', async function(){
+  if (!lastReport) return;
+  var text = reportText(lastReport);
+  try { await navigator.clipboard.writeText(text); repMsg('Copied. Paste it into an email or document.', 'ok'); }
+  catch(e){
+    var ta = el('textarea', {readonly:true, rows:'10', 'aria-label':'Report text'}); ta.value = text;
+    $('#repOut').append(ta); ta.focus(); ta.select();
+    repMsg('Copy was blocked. The text is selected below: press Ctrl+C or use the share menu.', 'warn');
+  }
+});
 
 /* ---------- settings ---------- */
 $('#cfgUrl').value = cfg.url; $('#cfgToken').value = cfg.token; $('#cfgName').value = cfg.name;
