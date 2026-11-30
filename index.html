@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Asset Check</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#edf1ef; --surface:#fbfcfb; --ink:#16201d; --muted:#586763; --line:#d2dbd8;
+  --accent:#0d6a5c; --accent-ink:#ffffff; --accent-soft:#d9ece7;
+  --ok:#17703f; --ok-bg:#d9efe2; --warn:#7f5300; --warn-bg:#faebc3; --bad:#9c3029; --bad-bg:#f6dad6; --pend-bg:#e2e8e6;
+  --f-display:"Space Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    color-scheme:dark;
+    --bg:#0e1614; --surface:#16211e; --ink:#e5eeeb; --muted:#92a69f; --line:#293835;
+    --accent:#4fc3ad; --accent-ink:#06201a; --accent-soft:#17322d;
+    --ok:#74d39d; --ok-bg:#173a29; --warn:#f0c05a; --warn-bg:#3a2f0f; --bad:#f2958d; --bad-bg:#3d1d1a; --pend-bg:#23312e;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg); color:var(--ink); font-family:var(--f-body); font-size:15px; line-height:1.45;
+  padding-block:calc(20px + env(safe-area-inset-top,0px)) calc(56px + env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px));
+}
+.wrap{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:16px;min-width:0}
+h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.top h1{font-size:1.45rem;font-weight:700;letter-spacing:-.01em}
+.prog{font-size:.86rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.prog b{color:var(--ink);font-weight:600}
+.bar{height:6px;border-radius:3px;background:var(--pend-bg);overflow:hidden;margin-top:-8px}
+.bar span{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.panel>label,.fld label{font-size:.74rem;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.scanrow{display:flex;gap:8px}
+.scanrow input{flex:1;min-width:0}
+input[type=text],input[type=password],input[type=url],textarea{
+  font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:100%;min-width:0;
+}
+#tag{font-family:var(--f-mono);font-size:1.15rem;font-weight:500;letter-spacing:.03em;padding:12px 14px;border:2px solid var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.btn{font:inherit;font-weight:600;font-size:.92rem;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:10px 14px;cursor:pointer;min-height:42px}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.small{min-height:34px;padding:6px 10px;font-size:.85rem}
+.btn:disabled{opacity:.55;cursor:default}
+.hint{font-size:.82rem;color:var(--muted)}
+.notice{margin:0;font-size:.9rem}
+.notice:empty{display:none}
+.notice.ok{color:var(--ok);background:var(--ok-bg);border-radius:8px;padding:8px 12px}
+.notice.warn{color:var(--warn);background:var(--warn-bg);border-radius:8px;padding:8px 12px}
+.notice.bad{color:var(--bad);background:var(--bad-bg);border-radius:8px;padding:8px 12px}
+.notice.info{color:var(--muted)}
+#reader{width:100%;border-radius:8px;overflow:hidden;background:#000}
+#readerBox[hidden]{display:none}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.card.dashed{border-style:dashed;background:transparent;color:var(--muted)}
+.cardhead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.tagname{font-family:var(--f-mono);font-size:1.35rem;font-weight:600;letter-spacing:.02em;overflow-wrap:anywhere}
+.pill{display:inline-block;font-size:.76rem;font-weight:600;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.pill.pending{background:var(--pend-bg);color:var(--muted)}
+.pill.verified{background:var(--ok-bg);color:var(--ok)}
+.pill.corrected,.pill.added{background:var(--warn-bg);color:var(--warn)}
+.fields{display:flex;flex-direction:column}
+.frow{display:grid;grid-template-columns:minmax(5.5rem,32%) minmax(0,1fr);gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.frow:first-child{border-top:0}
+.flabel{font-size:.74rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding-top:2px;overflow-wrap:anywhere}
+.fval{overflow-wrap:anywhere;font-size:1rem}
+.fval.empty{color:var(--muted)}
+.meta{font-size:.84rem;color:var(--muted);margin:0;white-space:pre-line}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.actions .btn.primary{flex:1 1 11rem}
+.form{display:flex;flex-direction:column;gap:12px}
+.fld{display:flex;flex-direction:column;gap:4px}
+.fld input.locked{font-family:var(--f-mono);color:var(--muted)}
+.list{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 14px;border:0;border-top:1px solid var(--line);background:transparent;color:inherit;font:inherit;text-align:left;width:100%}
+.item:first-child{border-top:0}
+.item .t{font-family:var(--f-mono);font-weight:600;font-size:.9rem}
+.empty-list{padding:16px;color:var(--muted);font-size:.9rem}
+.qhead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.qhead h2{font-size:1rem}
+details.settings{background:var(--surface);border:1px solid var(--line);border-radius:10px}
+details.settings>summary{cursor:pointer;padding:14px 16px;font-family:var(--f-display);font-weight:600;list-style:none}
+details.settings>summary::-webkit-details-marker{display:none}
+details.settings>summary::after{content:"+";float:right;color:var(--muted)}
+details.settings[open]>summary::after{content:"\2212"}
+.settingsbody{padding:0 16px 16px;display:flex;flex-direction:column;gap:12px}
+@media (prefers-reduced-motion:reduce){.bar span{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Asset Check</h1>
+    <div class="prog" id="prog" aria-live="polite"></div>
+  </header>
+  <div class="bar" aria-hidden="true"><span id="barfill"></span></div>
+
+  <section class="panel" aria-label="Scan an asset tag">
+    <label for="tag">Asset tag</label>
+    <div class="scanrow">
+      <input id="tag" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search" placeholder="Scan or type the tag">
+      <button id="go" class="btn primary" type="button">Look up</button>
+    </div>
+    <div class="row">
+      <button id="camBtn" class="btn" type="button">Scan with camera</button>
+      <span class="hint">A handheld scanner also works: keep the box above selected.</span>
+    </div>
+    <div id="readerBox" hidden>
+      <div id="reader"></div>
+      <div class="row" style="margin-top:8px"><button id="camStop" class="btn small" type="button">Stop camera</button></div>
+    </div>
+    <p id="notice" class="notice" role="status"></p>
+  </section>
+
+  <section id="stage" aria-live="polite"></section>
+
+  <section style="display:flex;flex-direction:column;gap:10px">
+    <div class="qhead"><h2>Checked this session</h2></div>
+    <div id="list" class="list"></div>
+  </section>
+
+  <details class="settings" id="settings">
+    <summary>Connection and name</summary>
+    <div class="settingsbody">
+      <div class="fld"><label for="cfgUrl">Web app URL</label><input id="cfgUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></div>
+      <div class="fld"><label for="cfgToken">Access code</label><input id="cfgToken" type="password" autocomplete="off"></div>
+      <div class="fld"><label for="cfgName">Your name (recorded with each check)</label><input id="cfgName" type="text" autocomplete="name"></div>
+      <div class="row"><button id="cfgSave" class="btn primary" type="button">Save and test</button></div>
+      <p id="cfgMsg" class="notice"></p>
+      <p class="hint">These are stored only in this browser. Anyone with the URL and access code can read and write your sheet, so share them only with your verification team.</p>
+    </div>
+  </details>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script>
+(function(){
+'use strict';
+var $ = function(s){ return document.querySelector(s); };
+function el(tag, attrs){
+  var e = document.createElement(tag);
+  if (attrs) for (var k in attrs){
+    var v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k.slice(0,2) === 'on') e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (var i = 2; i < arguments.length; i++){
+    var kids = [].concat(arguments[i]);
+    for (var j = 0; j < kids.length; j++){
+      var c = kids[j];
+      if (c == null || c === false) continue;
+      e.append(c.nodeType ? c : document.createTextNode(String(c)));
+    }
+  }
+  return e;
+}
+var store = {
+  get: function(k){ try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } },
+  set: function(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
+};
+var cfg = { url: store.get('ac_url'), token: store.get('ac_token'), name: store.get('ac_name') };
+var tagInput = $('#tag'), stage = $('#stage'), notice = $('#notice');
+var current = null;       // last lookup response
+var mode = 'idle';        // idle | view | edit | missing | new
+var missingTag = '', busy = false, session = [];
+var noticeTimer = null;
+
+function say(msg, kind){
+  clearTimeout(noticeTimer);
+  notice.className = 'notice ' + (kind || 'info');
+  notice.textContent = msg || '';
+  if (msg && kind === 'ok') noticeTimer = setTimeout(function(){ if (notice.textContent === msg) say(''); }, 9000);
+}
+function focusInput(force){
+  if (force || (window.matchMedia && matchMedia('(pointer:fine)').matches)) tagInput.focus();
+}
+function statusClass(s){
+  if (!s) return 'pending';
+  if (/^Corrected/.test(s)) return 'corrected';
+  if (/^Added/.test(s)) return 'added';
+  return 'verified';
+}
+function statusLabel(s){ return s || 'To verify'; }
+
+/* ---------- API ---------- */
+async function api(action, payload){
+  if (!cfg.url || !cfg.token) throw new Error('Add the web app URL and access code in Connection and name.');
+  var res;
+  if (action === 'lookup' || action === 'stats' || action === 'ping'){
+    var q = new URLSearchParams({action: action, token: cfg.token});
+    if (payload && payload.tag != null) q.set('tag', payload.tag);
+    res = await fetch(cfg.url + (cfg.url.indexOf('?') >= 0 ? '&' : '?') + q.toString(), {method:'GET', redirect:'follow'});
+  } else {
+    var body = Object.assign({action: action, token: cfg.token, by: cfg.name}, payload || {});
+    // text/plain avoids a CORS preflight, which Apps Script does not answer
+    res = await fetch(cfg.url, {method:'POST', redirect:'follow', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
+  }
+  var data;
+  try { data = await res.json(); } catch(e){ throw new Error('The sheet did not answer correctly. Check the web app URL and that it is deployed for "Anyone".'); }
+  if (!data.ok) throw new Error(data.error || 'Request failed.');
+  return data;
+}
+function netError(e){
+  var m = e && e.message ? e.message : 'Something went wrong.';
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'No connection to the sheet. Check your signal and the web app URL, then try again.';
+  return m;
+}
+
+/* ---------- progress / session list ---------- */
+async function refreshStats(){
+  try {
+    var s = await api('stats');
+    var p = $('#prog'); p.textContent = '';
+    if (s.total) p.append(el('b', {text:s.verified}), ' of ' + s.total + ' verified');
+    $('#barfill').style.width = s.total ? (s.verified / s.total * 100) + '%' : '0%';
+  } catch(e){}
+}
+function renderList(){
+  var box = $('#list'); box.textContent = '';
+  if (!session.length){ box.append(el('div', {class:'empty-list', text:'Nothing yet. Scan a tag to begin.'})); return; }
+  session.slice().reverse().slice(0, 30).forEach(function(s){
+    box.append(el('div', {class:'item'}, el('span', {class:'t', text:s.tag}), el('span', {class:'pill ' + statusClass(s.status), text:s.status})));
+  });
+}
+
+/* ---------- stage ---------- */
+function setStage(){ stage.textContent = ''; stage.append.apply(stage, arguments); }
+function renderStage(){
+  if (!cfg.url || !cfg.token){
+    setStage(el('div', {class:'card'}, el('h3', {text:'Connect your sheet'}),
+      el('p', {class:'meta', text:'Add the web app URL and access code from your Apps Script setup to start scanning.'}),
+      el('div', {class:'actions'}, el('button', {class:'btn primary', type:'button', onclick:function(){ $('#settings').open = true; $('#cfgUrl').focus(); }}, 'Open connection settings'))));
+    return;
+  }
+  if (mode === 'view' && current) return setStage(recordCard(current));
+  if (mode === 'edit' && current) return setStage(editCard(current, false));
+  if (mode === 'new') return setStage(editCard({tag:missingTag, fields:(current && current.columns || []).map(function(n){ return {name:n, value:'', editable:true}; }), status:''}, true));
+  if (mode === 'missing') return setStage(missingCard());
+  setStage(el('div', {class:'card dashed', text:'Scan a tag to see its record.'}));
+}
+function recordCard(r){
+  var fields = r.fields.map(function(f){
+    return el('div', {class:'frow'}, el('div', {class:'flabel', text:f.name}), el('div', {class:'fval' + (f.value ? '' : ' empty')}, f.value || '—'));
+  });
+  var meta = r.status && r.verifiedAt ? el('p', {class:'meta', text:(/^Added/.test(r.status) ? 'Added by ' : 'Verified by ') + (r.verifiedBy || 'someone') + ' on ' + r.verifiedAt}) : null;
+  var corr = r.corrections ? el('p', {class:'meta', text:'Corrections:\n' + r.corrections}) : null;
+  var dup = r.duplicates ? el('p', {class:'notice warn', text:'This tag appears ' + r.duplicates + ' times in the sheet. The first match is shown.'}) : null;
+  var act = [];
+  if (!r.status){
+    var ok = el('button', {class:'btn primary', type:'button'}, 'Details are correct');
+    ok.addEventListener('click', function(){ confirmCurrent(ok); });
+    act.push(ok);
+  }
+  act.push(el('button', {class:'btn', type:'button', onclick:function(){ mode = 'edit'; renderStage(); }}, 'Edit details'));
+  act.push(el('button', {class:'btn', type:'button', onclick:function(){ mode = 'idle'; current = null; renderStage(); focusInput(); }}, r.status ? 'Scan next' : 'Skip'));
+  return el('article', {class:'card'},
+    el('div', {class:'cardhead'}, el('div', {class:'tagname', text:r.tag}), el('span', {class:'pill ' + statusClass(r.status), text:statusLabel(r.status)})),
+    dup, el('div', {class:'fields'}, fields), meta, corr, el('div', {class:'actions'}, act));
+}
+function editCard(r, isNew){
+  var inputs = {};
+  var form = el('form', {class:'form'});
+  form.append(el('div', {class:'fld'}, el('label', {text:'Asset tag (cannot be changed)'}), el('input', {type:'text', class:'locked', value:r.tag, readonly:true, tabindex:'-1'})));
+  r.fields.forEach(function(f, i){
+    if (!f.editable){
+      form.append(el('div', {class:'fld'}, el('label', {text:f.name + ' (read only)'}), el('input', {type:'text', class:'locked', value:f.value, readonly:true, tabindex:'-1'})));
+      return;
+    }
+    var id = 'f' + i;
+    var inp = el('input', {type:'text', id:id, value:f.value || '', autocomplete:'off'});
+    inputs[f.name] = {input:inp, was:f.value || ''};
+    form.append(el('div', {class:'fld'}, el('label', {for:id, text:f.name}), inp));
+  });
+  var save = el('button', {class:'btn primary', type:'submit'}, isNew ? 'Add and mark verified' : 'Save and mark verified');
+  form.append(el('div', {class:'actions'}, save, el('button', {class:'btn', type:'button', onclick:function(){
+    if (isNew){ mode = 'idle'; current = null; } else mode = 'view';
+    renderStage(); focusInput();
+  }}, 'Cancel')));
+  form.addEventListener('submit', function(ev){ ev.preventDefault(); submitEdit(r, isNew, inputs, save); });
+  setTimeout(function(){ var first = form.querySelector('input:not([readonly])'); if (first) first.focus(); }, 0);
+  return el('article', {class:'card'},
+    el('div', {class:'cardhead'}, el('h3', {text: isNew ? 'Add new asset' : 'Edit details'}), el('span', {class:'pill ' + (isNew ? 'added' : statusClass(r.status)), text: isNew ? 'New' : statusLabel(r.status)})),
+    isNew ? el('p', {class:'meta', text:'This tag is not in the sheet. Fill in what you can see on the asset. It will be flagged as added in the field.'}) : null,
+    form);
+}
+function missingCard(){
+  return el('article', {class:'card'},
+    el('div', {class:'cardhead'}, el('div', {class:'tagname', text:missingTag}), el('span', {class:'pill corrected', text:'Not found'})),
+    el('p', {class:'meta', text:'No asset with this tag is in the sheet. Check the tag was read correctly, or add it if the asset is missing from the tracker.'}),
+    el('div', {class:'actions'},
+      el('button', {class:'btn primary', type:'button', onclick:function(){ mode = 'new'; renderStage(); }}, 'Add as new asset'),
+      el('button', {class:'btn', type:'button', onclick:function(){ mode = 'idle'; current = null; renderStage(); focusInput(true); }}, 'Try another tag')));
+}
+
+/* ---------- actions ---------- */
+async function lookup(raw){
+  var tag = String(raw || '').trim();
+  if (!tag) return;
+  tagInput.value = '';
+  if (!cfg.url || !cfg.token){ renderStage(); say('Connect your sheet first.', 'warn'); return; }
+  say('Looking up ' + tag + '...');
+  setStage(el('div', {class:'card dashed', text:'Looking up ' + tag + '...'}));
+  try {
+    var r = await api('lookup', {tag: tag});
+    say('');
+    current = r;
+    if (r.found){ mode = 'view'; }
+    else { missingTag = r.tag || tag; mode = 'missing'; }
+    renderStage();
+    stage.scrollIntoView({block:'nearest', behavior:'smooth'});
+  } catch(e){
+    mode = 'idle'; current = null; renderStage();
+    say(netError(e), 'bad');
+  }
+}
+function remember(r){
+  session = session.filter(function(s){ return s.tag !== r.tag; });
+  session.push({tag:r.tag, status:r.status || 'Verified'});
+  renderList();
+}
+async function run(btn, fn, okMsg){
+  if (busy) return;
+  busy = true; if (btn) btn.disabled = true;
+  try {
+    var r = await fn();
+    remember(r);
+    say(okMsg(r), 'ok');
+    mode = 'idle'; current = null; renderStage(); focusInput();
+    refreshStats();
+  } catch(e){
+    say(netError(e), 'bad');
+    if (btn) btn.disabled = false;
+  } finally { busy = false; }
+}
+function confirmCurrent(btn){
+  var t = current.tag;
+  run(btn, function(){ return api('confirm', {tag:t}); }, function(r){ return r.tag + ' confirmed. Scan the next asset.'; });
+}
+function submitEdit(r, isNew, inputs, btn){
+  var changes = {}, any = false;
+  Object.keys(inputs).forEach(function(name){
+    var v = inputs[name].input.value.trim();
+    if (isNew ? v : v !== inputs[name].was){ changes[name] = v; any = true; }
+  });
+  if (isNew){
+    run(btn, function(){ return api('add', {tag:r.tag, values:changes}); }, function(x){ return x.tag + ' added. Scan the next asset.'; });
+  } else if (!any){
+    run(btn, function(){ return api('confirm', {tag:r.tag}); }, function(x){ return x.tag + ' confirmed (no changes). Scan the next asset.'; });
+  } else {
+    run(btn, function(){ return api('update', {tag:r.tag, changes:changes}); }, function(x){ return x.tag + ' corrected and verified. Scan the next asset.'; });
+  }
+}
+
+/* ---------- camera ---------- */
+var scanner = null, scanning = false;
+async function startCamera(){
+  if (typeof Html5Qrcode === 'undefined'){ say('The camera scanner library did not load. Check your connection and reload.', 'bad'); return; }
+  if (scanning) return;
+  $('#readerBox').hidden = false;
+  try {
+    var F = Html5QrcodeSupportedFormats;
+    scanner = new Html5Qrcode('reader', {
+      verbose:false,
+      formatsToSupport:[F.CODE_128, F.CODE_39, F.CODE_93, F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.ITF, F.CODABAR, F.QR_CODE, F.DATA_MATRIX],
+      experimentalFeatures:{useBarCodeDetectorIfSupported:true}
+    });
+    await scanner.start({facingMode:'environment'}, {fps:10, qrbox:function(w, h){ var s = Math.min(w, 380); return {width:s, height:Math.round(Math.min(h, s) * 0.55)}; }},
+      function(text){
+        if (navigator.vibrate) { try { navigator.vibrate(60); } catch(e){} }
+        stopCamera().then(function(){ lookup(text); });
+      }, function(){});
+    scanning = true;
+    say('Point the camera at the barcode.');
+  } catch(e){
+    scanning = false;
+    $('#readerBox').hidden = true;
+    say('Could not open the camera. Allow camera access for this page (it must be served over https), or type the tag instead.', 'warn');
+  }
+}
+async function stopCamera(){
+  $('#readerBox').hidden = true;
+  if (scanner){
+    try { if (scanning) await scanner.stop(); scanner.clear(); } catch(e){}
+  }
+  scanning = false; scanner = null;
+}
+$('#camBtn').addEventListener('click', startCamera);
+$('#camStop').addEventListener('click', function(){ stopCamera(); say(''); focusInput(); });
+
+/* ---------- settings ---------- */
+$('#cfgUrl').value = cfg.url; $('#cfgToken').value = cfg.token; $('#cfgName').value = cfg.name;
+function cfgMsg(t, k){ var m = $('#cfgMsg'); m.className = 'notice ' + (k || 'info'); m.textContent = t || ''; }
+$('#cfgSave').addEventListener('click', async function(){
+  cfg.url = $('#cfgUrl').value.trim(); cfg.token = $('#cfgToken').value.trim(); cfg.name = $('#cfgName').value.trim();
+  store.set('ac_url', cfg.url); store.set('ac_token', cfg.token); store.set('ac_name', cfg.name);
+  if (!cfg.url || !cfg.token){ cfgMsg('Enter both the web app URL and the access code.', 'warn'); return; }
+  if (!cfg.name) cfgMsg('Add your name so checks are recorded against you.', 'warn');
+  cfgMsg('Testing the connection...');
+  try {
+    var p = await api('ping');
+    cfgMsg('Connected to the "' + p.sheet + '" tab, tag column "' + p.tagColumn + '".', 'ok');
+    renderStage(); refreshStats(); focusInput();
+  } catch(e){ cfgMsg(netError(e), 'bad'); }
+});
+
+/* ---------- go ---------- */
+$('#go').addEventListener('click', function(){ lookup(tagInput.value); });
+tagInput.addEventListener('keydown', function(ev){ if (ev.key === 'Enter'){ ev.preventDefault(); lookup(tagInput.value); } });
+renderStage(); renderList();
+if (cfg.url && cfg.token){ refreshStats(); focusInput(); } else { $('#settings').open = true; }
+})();
+</script>
+</body>
+</html>
